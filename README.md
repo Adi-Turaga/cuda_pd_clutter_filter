@@ -3,7 +3,7 @@
 A ***GPU-accelerated SVD-based clutter filter*** for **Power Doppler ultrasound imaging** that takes in IQ-beamformed ultrasound data with an arbitrary number of temporal frames with user-configured tissue and noise cutoffs. Implemented and verified on an NVIDIA RTX Blackwell 4000 GPU.
 
 ![Doppler image of 3 vessels](imgs/power_doppler_200frames.png)
-Doppler image of 3 blood vessels, simulated using PyMUST
+*Doppler image of 3 blood vessels, simulated using PyMUST*
 
 ## What even is SVD clutter filtering
 
