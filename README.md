@@ -10,7 +10,7 @@ A ***GPU-accelerated SVD-based clutter filter*** for **Power Doppler ultrasound 
 *Some terminology:*
 - `Ultrafast ultrasound (UFUS)`: a technique of ultrasound imaging characterized by high frame rate acquisition of data over a specific field-of-view (FOV). Used for measuring small changes in a specific region of the body. 
 - `Doppler frequency`: a frequency that is caused by relative motion between an source and observation point
-- `Ensemble`: a set of *k* number of ultrasound frames -> for example, there can be 20 or 200 ultrasound frames in an ensemble
+- `Ensemble`: a set of *k* number of UFUS frames -> for example, there can be 20 or 200 ultrasound frames in an ensemble
 
 ***Clutter filtering*** is a method of s*eperating blood flow in a sequence of ultrasound images from slow-moving or unwanted (noisy) signals*. It's essential for `Doppler imaging`, which essentially measures how strong and fast blood flow is (Power Doppler) or which direction blood flows in (Color Doppler). An ultrasound image fundamentally represents different substances in the body; the main ones we'll be focusing on are tissue and blood, with noise naturally being a function of imaging.
 
