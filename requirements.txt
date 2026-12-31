@@ -1,0 +1,6 @@
+# Tested with Python 3.14.4 and CUDA 12.8
+numpy==2.5.5
+cupy-cuda12x==14.2.0
+matplotlib==3.11.2
+pybind11==3.1.0
+PyMUST==0.1.10
