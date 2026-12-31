@@ -1,1 +1,17 @@
 *.so
+*.sqlite
+*.nsys-rep
+*.bckp
+
+compile.txt
+
+cupy-env
+
+__pycache__
+old_libs
+
+benchmark_sim_stream.txt
+benchmark_sim.txt
+benchmark.txt
+
+ufus_data/*.npz
