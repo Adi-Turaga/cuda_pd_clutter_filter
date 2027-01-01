@@ -9,7 +9,7 @@ A ***GPU-accelerated SVD-based clutter filter*** for **Power Doppler ultrasound 
 
 **Table of Contents**
 
-- [What even is SVD clutter filtering](#what-even-is-svd-clutter-filtering)
+- [Clutter filtering background ](#clutter-filtering-background)
 - [Singular Value Decomposition (SVD) Clutter Filtering](#singular-value-decomposition-svd-clutter-filtering)
 - [Serial vs. streamed execution](#serial-vs-streamed-execution)
 - [Benchmarks](#benchmarks)
@@ -20,7 +20,7 @@ A ***GPU-accelerated SVD-based clutter filter*** for **Power Doppler ultrasound 
 - [Next steps](#next-steps)
 
 
-## What even is SVD clutter filtering
+## Clutter filtering background
 
 *Some terminology:*
 - `Ultrafast ultrasound (UFUS)`: a technique of ultrasound imaging characterized by high frame rate acquisition of data over a specific field-of-view (FOV). Used for measuring small changes in a specific region of the body. 
@@ -215,11 +215,6 @@ compute             [filt 1]   [filt 2]   [filt 3]
 
 `filt` = Gram → eigendecomposition → projection → power → copy back.
 
-| Version | Time per matrix in steady state | Source |
-|---|---|---|
-| Serial | about 39 ms | measured (FP32, pageable input) |
-| Streamed | about 22 ms | estimate: the longer of upload and filter |
-
 Streaming raises throughput. It does not shorten the upload or the filtering of an individual matrix.
 
 ## Benchmarks
@@ -385,7 +380,7 @@ I primarily used AI to help me write and format the Python harnesses for the CUD
 - Create a virtual Python environment: `python -m venv .venv`
 - Install the required libraries: `pip install requirements.txt`
 
-### Making the APIs
+### Building the Python Bindings
 To `make` the APIs, run the following:
 ```bash
 # Serial API
@@ -395,8 +390,34 @@ make SRC=src/harness/cudaPD_fp32.cu NAME=clutter_filter_fp32
 make SRC=src/cuda/pd2_stream.cu NAME=clutter_filter_stream
 ```
 
+### Python API usage example
+```python
+import numpy as np
+from clutter_filter_fp32 import ClutterFilterContext
+
+TISSUE_MODES = 10
+NOISE_MODES = 5
+
+# IQ data: (depth, lateral, temporal frames)
+iq = np.load("flow_frames.npz")["iq_bf"]
+
+# building the Casorati matrix and reformatting into column-major for cuBLAS
+S = np.asfortranarray(iq.reshape(-1, iq.shape[-1]), dtype=np.complex64) # reshapes (m, n, k) into (m*n, k)
+
+ctx = ClutterFilterContext()
+
+try:
+    ctx.init(S)
+    ctx.process()
+    power_doppler = np.array(ctx.filter(tissue_modes=TISSUE_MODES, noise_modes=NOISE_MODES), copy=True)
+    pd = power_doppler.reshape(iq.shape[:2]) # reshaoes into (m x n)
+
+finally:
+    ctx.destroy()
+```
+
 ## Next steps
 
 - ***Integrate this code onto an existing ultrasound system and test it on real data***
-- Build in **SSM thresholding** into the CUDA code to automate cutting off the tissue and noise modes
+- *Build in **SSM thresholding** into the CUDA code to automate cutting off the tissue and noise modes*
 - *Optimize streamed execution design* -> maybe add more streams for compute or find a way to copy data onto the GPU more efficiently
