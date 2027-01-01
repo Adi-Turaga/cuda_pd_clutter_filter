@@ -2,6 +2,8 @@
 
 A ***GPU-accelerated SVD-based clutter filter*** for **Power Doppler ultrasound imaging** that takes in IQ-beamformed ultrasound data with an arbitrary number of temporal frames with user-configured tissue and noise cutoffs. Implemented and verified on an NVIDIA RTX Blackwell 4000 GPU.
 
+Achieves **7.62× speedup over NumPy** and 1.45× speedup over CuPy for a 193,722 × 200 complex-valued Casorati matrix, with a relative L2 error **below 3.8 × 10⁻⁶** against NumPy. Asynchronous CUDA streaming achieves **a sustained processing period of 32.12 ms per ensemble**, exceeding the simulated 4 kHz PRF acquisition throughput by 1.56× and *demonstrating the feasibility of real-time clutter filtering.*
+
 ![Doppler image of 4 vessels](imgs/four_vessels.png)
 
 *<p align="center">Doppler image of 4 blood vessels in a basic phantom, simulated using PyMUST<p>*
