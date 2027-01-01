@@ -2,8 +2,23 @@
 
 A ***GPU-accelerated SVD-based clutter filter*** for **Power Doppler ultrasound imaging** that takes in IQ-beamformed ultrasound data with an arbitrary number of temporal frames with user-configured tissue and noise cutoffs. Implemented and verified on an NVIDIA RTX Blackwell 4000 GPU.
 
-![Doppler image of 3 vessels](imgs/power_doppler_200frames.png)
-*Doppler image of 3 blood vessels, simulated using PyMUST*
+![Doppler image of 4 vessels](imgs/four_vessels.png)
+
+*<p align="center">Doppler image of 4 blood vessels in a basic phantom, simulated using PyMUST<p>*
+
+
+**Table of Contents**
+
+- [What even is SVD clutter filtering](#what-even-is-svd-clutter-filtering)
+- [Singular Value Decomposition (SVD) Clutter Filtering](#singular-value-decomposition-svd-clutter-filtering)
+- [Serial vs. streamed execution](#serial-vs-streamed-execution)
+- [Benchmarks](#benchmarks)
+- [Validation](#validation)
+- [More on the system](#more-on-the-system)
+- [Repository structure](#repository-structure)
+- [Getting started](#getting-started)
+- [Next steps](#next-steps)
+
 
 ## What even is SVD clutter filtering
 
@@ -48,7 +63,7 @@ where:
 | $U$ | $M \times N$ | Left singular vectors representing spatial patterns across the ultrasound image. |
 | $\Sigma$ | $N \times N$ | Diagonal matrix of singular values representing the strength of each spatiotemporal component. |
 | $V$ | $N \times N$ | Right singular vectors representing the temporal behavior of each spatial component across the ensemble. |
-| $V^H$ | $N \times N$ | Conjugate transpose of the temporal singular vector matrix. |
+| $V^H$ | $N \times N$ | Complex conjugate transpose of the temporal singular vector matrix. |
 
 The singular values are ordered such that:
 
@@ -177,7 +192,7 @@ for Ultrasound Flow Imaging and Real-Time Application to Ultrafast
 Doppler](https://doi.org/10.1109/TBME.2024.3479414), IEEE Transactions
 on Biomedical Engineering, 2025.
 
-sSVD is especially well suited to GPU acceleration because its dominant computational operations are dense matrix multiplications, with eigendecomposition restricted to a small Hermitian matrix. In contrast, rSVD reduces computational complexity through low-rank approximation but introduces additional orthogonalization and decomposition stages. This is not to say that one is better than the other; it's just a matter of choice and preference.
+sSVD is especially well suited to GPU acceleration because its dominant computational operations are dense matrix multiplications, with eigendecomposition restricted to a small Hermitian matrix. In contrast, rSVD reduces computational complexity through low-rank approximation but introduces additional orthogonalization and decomposition stages. **This is not to say that one is better than the other**; it's just a matter of choice and preference.
 
 
 ## Serial vs. streamed execution
@@ -270,9 +285,65 @@ In my case, **I'm using an imaging grid of 498x389 pixels**. Below are the bench
 
 *Note:* The real-time factor is acquisition time divided by processing time; values above 1× mean processing keeps up with acquisition. Here, the clutter filter runs 1.31× (serial) and 1.56× (streaming) faster than the 50 ms needed to acquire each 200-frame ensemble.
 
-### How did I validate my results?
+## Validation
 
-Since I didn't have immediate access to UFUS data, I decided to generate synthetic data with PyMUST, the Python version of the MUST toolbox. I modeled blood vessels as moving point scatterers surrounded by (mostly) static tissue, and simulated sequences of 20 and 200 frames. This gives the clutter filter motion it can separate from the stationary background. (Some of the metrics above are from the filtering of simulated data).
+Since I didn't have immediate access to UFUS data, I decided to generate synthetic data with PyMUST, the Python version of the MUST toolbox. I modeled blood vessels as moving point scatterers surrounded by (mostly) static tissue, and simulated sequences of 20 and 200 frames. This gives the clutter filter motion it can separate from the stationary background. (Some of the metrics above are from the filtering of simulated data). I used the results from a temporal mean subtraction filter (this is a VERY basic filter and not really used in production, but it's an wasy way to test the functionality of my filter) and wall filter using the same tested dataset and compared the results to my sSVD filter.
+
+![Comparison between different clutter filters](imgs/clutter_filter_comparison_2x2.png)
+
+*<p align="center">Clutter filtering a noisy phantom using different filters, simulated using PyMUST</p>*
+
+
+### Metrics
+
+I tested the sSVD clutter filter on simulated data consisting of 4 blood vessels with flow velocities ranging from 10 to 150 mm/s.
+
+Signed contrast-to-noise ratio (CNR) and vessel-to-background power ratio
+(VBR) were calculated using ground-truth vessel geometry and identical
+background masks on linear power Doppler data:
+
+$$
+\mathrm{CNR}_{\mathrm{signed}} =
+\frac{\mu_s-\mu_b}{\sqrt{\sigma_s^2+\sigma_b^2}}
+$$
+
+$$
+\mathrm{VBR}_{\mathrm{dB}} =
+10\log_{10}\left(\frac{\mu_s}{\mu_b}\right)
+$$
+
+#### Overall Performance
+
+| Method | Mean Signed CNR | Mean VBR (dB) |
+|---|---:|---:|
+| Butterworth (250 Hz) | 0.217 | 1.838 |
+| sSVD | ***0.355*** | ***2.811*** |
+
+#### Per-Vessel Performance
+
+| Vessel | Peak Velocity (mm/s) | Wall Filter (250 Hz) CNR* | sSVD CNR* | Wall Filter VBR (dB) | sSVD VBR (dB) |
+|---|---:|---:|---:|---:|---:|
+| V1 | 150 | 1.436 | **1.481** | **10.664** | 10.314 |
+| V2 | 25 | -0.070 | **0.355** | -0.439 | **2.959** |
+| V3 | 10 | -0.263 | **-0.225** | -1.479 | **-1.018** |
+| V4 | 15 | -0.234 | **-0.190** | -1.393 | **-1.012** |
+
+*All CNR values in this table are signed.
+
+#### Key Findings
+
+- **63.6% improvement in mean signed CNR** compared to the
+  250 Hz Butterworth wall filter.
+- **0.94 dB improvement in mean VBR** over the best VBR among the
+  three reported wall-filter configurations.
+- **3.40 dB improvement in VBR for vessel 2**, demonstrating improved
+  slow-flow contrast.
+- Comparable contrast performance for the fast-flowing large artery.
+
+These results show that the sSVD filter can more cleanly pick up on slow flowing blood vessels due to its spatiotemporal nature as opposed to the fixed frequency filtering of the wall filter. However, both methods struggled to resolve the two slowest vessels.
+
+It's important to note that these results are specific to this dataset, so in real-time or in different dataset, the cutoffs will naturally differ.
+
 
 ## More on the system
 
@@ -299,6 +370,11 @@ The CUDA is the main filtering logic, but to make it usable within a system, esp
 - `ufus_data`: contains a file to generate some UFUS data -> by default, it generates 200 temporal frames 3 blood vessels.
 - `benchmarks`: has all of the benchmarking files that I used (and will use) for development
 - `imgs`: houses the generated images from the filtering scripts
+- `filters`: contains the compared filters, specifically temporal mean subtraction and wall filters
+
+### How did I use AI?
+
+I primarily used AI to help me write and format the Python harnesses for the CUDA code, refactor and clean up the code for readability, generate some boilerplate code, write the LaTeX for the math, and generate tables and format my benchmarking and validation data. It basically filled in some of the cracks in development. I oversaw all of the experimental design, simulation setup, CUDA/numerical verification, and interpretation of results.
 
 ## Getting started
 
