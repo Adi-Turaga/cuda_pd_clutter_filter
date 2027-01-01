@@ -9,7 +9,10 @@ import matplotlib.pyplot as plt
 from clutter_filter_fp32 import ClutterFilterContext
 import time
 
-data = np.load("ufus_data/flow_frames_200frames.npz")
+TISSUE_MODES = 8
+NOISE_MODES = 0
+
+data = np.load("ufus_data/flow_frames_rcg.npz")
 ufus_data = data["iq_bf"]
 
 casorati = ufus_data.reshape(-1, ufus_data.shape[-1])
@@ -23,7 +26,7 @@ def run_filter():
     t.append(time.perf_counter())
     ctx.process()
     t.append(time.perf_counter())
-    out = ctx.filter(tissue_modes=20, noise_modes=5)
+    out = ctx.filter(tissue_modes=TISSUE_MODES, noise_modes=NOISE_MODES)
     t.append(time.perf_counter())
     out = np.array(out, copy=True)     # keep the result after destroy
     ctx.destroy()
