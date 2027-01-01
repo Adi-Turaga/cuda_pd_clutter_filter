@@ -9,10 +9,10 @@ import matplotlib.pyplot as plt
 from clutter_filter_fp32 import ClutterFilterContext
 import time
 
-TISSUE_MODES = 8
-NOISE_MODES = 0
+TISSUE_MODES = 18
+NOISE_MODES = 5
 
-data = np.load("ufus_data/flow_frames_rcg.npz")
+data = np.load("ufus_data/flow_frames_rcg2.npz")
 ufus_data = data["iq_bf"]
 
 casorati = ufus_data.reshape(-1, ufus_data.shape[-1])
@@ -56,6 +56,64 @@ print(filtered.shape, filtered.dtype)
 
 # The filter output is already power per pixel
 power = np.asarray(filtered).real.reshape(ufus_data.shape[:2])   # (498, 389)
+
+# --- CNR calculation ---
+X = data["x"]
+Z = data["z"]
+
+vessels = [
+    (22.0e-3, 2.5e-3, 10),
+    (15.5e-3, 0.6e-3,  8),
+    (18.0e-3, 0.4e-3, 12),
+    (25.8e-3, 0.5e-3,  8),
+]
+
+valid = np.abs(X) < 8e-3
+clean_background = valid.copy()
+
+for z0, R, tilt in vessels:
+    theta = np.deg2rad(tilt)
+    distance = np.abs(-X*np.sin(theta) + (Z-z0)*np.cos(theta))
+    clean_background &= distance > (R + 0.3e-3)
+
+cnr_values = []
+signed_cnr_values = []
+vbr_values = []
+
+print(f"\n{'vessel':<10}{'CNR':>10}{'signed CNR':>14}{'VBR (dB)':>12}")
+
+for i, (z0, R, tilt) in enumerate(vessels):
+    theta = np.deg2rad(tilt)
+    distance = np.abs(-X*np.sin(theta) + (Z-z0)*np.cos(theta))
+
+    signal_mask = (distance <= 0.8*R) & valid
+    background_mask = (
+        (distance > R + 0.3e-3)
+        & (distance < R + 1.2e-3)
+        & clean_background
+    )
+
+    signal = power[signal_mask].astype(np.float64)
+    background = power[background_mask].astype(np.float64)
+
+    if signal.size == 0 or background.size == 0:
+        raise ValueError(f"Empty ROI for vessel {i+1}")
+
+    mu_s, mu_b = signal.mean(), background.mean()
+    std_s, std_b = signal.std(), background.std()
+
+    signed_cnr = (mu_s - mu_b) / max(np.sqrt(std_s**2 + std_b**2), 1e-30)
+    cnr = abs(signed_cnr)
+    vbr = 10*np.log10(max(mu_s, 1e-30)/max(mu_b, 1e-30))
+
+    cnr_values.append(cnr)
+    signed_cnr_values.append(signed_cnr)
+    vbr_values.append(vbr)
+
+    print(f"{i+1:<10}{cnr:>10.3f}{signed_cnr:>14.3f}{vbr:>12.3f}")
+
+print(f"{'mean':<10}{np.mean(cnr_values):>10.3f}{np.mean(signed_cnr_values):>14.3f}{np.mean(vbr_values):>12.3f}")
+
 PD_db = 10*np.log10(power/power.max() + 1e-12)
 
 ext = [-10, 10, 27, 13]
