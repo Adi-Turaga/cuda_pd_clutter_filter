@@ -4,6 +4,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -88,6 +89,9 @@ class ClutterFilterContext {
         int* d_info = nullptr;
         int lwork = 0;
 
+        //data_type* h_A = nullptr;
+        float* h_PD = nullptr;
+
         void destroy_noexcept() noexcept {
             try {
                 destroy();
@@ -140,7 +144,7 @@ class ClutterFilterContext {
                     check(cublasSetStream(cublasH, stream), "cublasSetStream");
                     check(cusolverDnSetStream(solverH, stream), "cusolverDnSetStream");
 
-                    check(cudaMallocHost(reinterpret_cast<void**>(&d_A), a_bytes), "cudaMalloc(d_A)");
+                    check(cudaMalloc(reinterpret_cast<void**>(&d_A), a_bytes), "cudaMalloc(d_A)");
                     check(cudaMalloc(reinterpret_cast<void**>(&d_C), c_bytes), "cudaMalloc(d_C)");
                     check(cudaMalloc(reinterpret_cast<void**>(&d_PD), m * sizeof(float)),
                           "cudaMalloc(d_PD)");
@@ -148,6 +152,9 @@ class ClutterFilterContext {
                           "cudaMalloc(d_W)");
                     check(cudaMalloc(reinterpret_cast<void**>(&d_info), sizeof(int)),
                           "cudaMalloc(d_info)");
+
+                    //check(cudaMallocHost((void**)&h_A, a_bytes), "cudaMallocHost(h_A)");
+                    check(cudaMallocHost((void**)&h_PD, m*sizeof(float)), "cudaMallocHost(h_PD)");
 
                     check(cusolverDnCheevd_bufferSize(
                         solverH, jobz, uplo,
@@ -161,9 +168,9 @@ class ClutterFilterContext {
                     }
                 }
 
-                check(cudaMemcpyAsync(d_A, A, a_bytes, cudaMemcpyHostToDevice, stream),
-                      "cudaMemcpyAsync(A to device)");
+                check(cudaMemcpyAsync(d_A, A, a_bytes, cudaMemcpyHostToDevice, stream ), "H2D");
                 check(cudaStreamSynchronize(stream), "cudaStreamSynchronize(init)");
+
                 state = State::ready;
             } catch (...) {
                 destroy_noexcept();
@@ -275,9 +282,11 @@ class ClutterFilterContext {
             PD_sum<<<blocks, threads, 0, stream>>>(d_D, d_PD, m, k);
             check(cudaGetLastError(), "PD_sum launch");
 
-            check(cudaMemcpyAsync(PD.data(), d_PD, m * sizeof(float), cudaMemcpyDeviceToHost, stream),
+            check(cudaMemcpyAsync(h_PD, d_PD, m * sizeof(float), cudaMemcpyDeviceToHost, stream),
                   "cudaMemcpyAsync(PD to host)");
             check(cudaStreamSynchronize(stream), "cudaStreamSynchronize(filter)");
+
+            std::memcpy(PD.data(), h_PD, m * sizeof(float));
 
             return PD;
         }
@@ -295,13 +304,16 @@ class ClutterFilterContext {
 
             if (stream) record(cudaStreamSynchronize(stream), "cudaStreamSynchronize(destroy)");
 
-            if (d_A) record(cudaFreeHost(std::exchange(d_A, nullptr)), "cudaFreeHost(d_A)");
+            if (d_A) record(cudaFree(std::exchange(d_A, nullptr)), "cudaFree(d_A)");
             if (d_C) record(cudaFree(std::exchange(d_C, nullptr)), "cudaFree(d_C)");
             if (d_D) record(cudaFree(std::exchange(d_D, nullptr)), "cudaFree(d_D)");
             if (d_PD) record(cudaFree(std::exchange(d_PD, nullptr)), "cudaFree(d_PD)");
             if (d_W) record(cudaFree(std::exchange(d_W, nullptr)), "cudaFree(d_W)");
             if (d_work) record(cudaFree(std::exchange(d_work, nullptr)), "cudaFree(d_work)");
             if (d_info) record(cudaFree(std::exchange(d_info, nullptr)), "cudaFree(d_info)");
+
+            //if(h_A) record(cudaFreeHost(std::exchange(h_A, nullptr)), "cudaFreeHost(h_A)");
+            if(h_PD) record(cudaFreeHost(std::exchange(h_PD, nullptr)), "cudaFreeHost(h_PD)");
 
             if (cublasH) record(cublasDestroy(std::exchange(cublasH, nullptr)), "cublasDestroy");
             if (solverH) record(cusolverDnDestroy(std::exchange(solverH, nullptr)), "cusolverDnDestroy");
